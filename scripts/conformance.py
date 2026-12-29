@@ -16,8 +16,10 @@ def load(name: str) -> list[dict] | dict[str, dict]:
 
 def run(command: list[str], requests: list[dict]) -> list[dict]:
     payload = "".join(json.dumps(request, ensure_ascii=False) + "\n" for request in requests)
-    result = subprocess.run(command, cwd=ROOT, input=payload, text=True, capture_output=True, check=True, timeout=180)
-    responses = [json.loads(line) for line in result.stdout.splitlines()]
+    result = subprocess.run(command, cwd=ROOT, input=payload.encode("utf-8"), capture_output=True, check=True, timeout=180)
+    # Only LF frames records. U+2028 and U+2029 are valid JSON string data.
+    lines = result.stdout.removesuffix(b"\n").split(b"\n") if result.stdout else []
+    responses = [json.loads(line.decode("utf-8")) for line in lines]
     if len(responses) != len(requests):
         raise AssertionError(f"{command}: wrong response count; {result.stderr}")
     return responses
@@ -76,7 +78,7 @@ def main() -> None:
         requests.append({"op": "encode", "json": json.dumps(style), "name": f"generated-{index}"})
     # Exercise opaque extension semantics independently of the fixed binding table.
     for index in range(80):
-        values = [None, True, False, generator.uniform(-1e20, 1e20), "text + % / \u4e2d\u6587", [1, None, {"color": "#ABCDEF"}], {"__proto__": {"safe": True}}]
+        values = [None, True, False, generator.uniform(-1e20, 1e20), "text + % / \u4e2d\u6587\u2028line\u2029paragraph\nend", [1, None, {"color": "#ABCDEF"}], {"__proto__": {"safe": True}}]
         generator.shuffle(values)
         style = {"version": "3.0", "renderer": {"type": "gray", "bidx": [1]}, "extensions": ["https://example.test/opaque/v9.8.7/schema.json"]}
         for key, value in zip(["custom", "a.b/c~d", "constructor", "__proto__", "\U0001f600", "\ue000", "unrelated_field"], values):

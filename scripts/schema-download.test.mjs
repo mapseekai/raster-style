@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { copyFile, mkdir, mkdtemp, rename, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { readSchemaResponse } from './schema-download.mjs';
 
@@ -83,4 +87,56 @@ test('checks even a single oversized response chunk before retaining it', async 
   await assert.rejects(readSchemaResponse(source.response, 4), /exceeds verification budget/);
   assert.equal(source.pulls(), 1);
   assert.equal(source.cancelled(), true);
+});
+
+test('a first publication must fit the next verification, including an HTTP 404', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'raster-schema-site-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  await mkdir(join(root, 'scripts'));
+  for (const name of ['build-site.mjs', 'schema-download.mjs']) {
+    await copyFile(new URL(name, import.meta.url), join(root, 'scripts', name));
+  }
+  const core = 'spec/v3/raster-style-v3.schema.json';
+  async function schema(path, size) {
+    const json = JSON.stringify({
+      $id: 'https://mapseekai.github.io/raster-style/' + path,
+      $schema: 'https://json-schema.org/draft/2020-12/schema',
+    });
+    const target = join(root, path);
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, json.padEnd(size, ' '));
+  }
+  for (const name of ['tile', 'mosaic'])
+    await schema('extensions/raster/' + name + '/v1.0.0/schema.json');
+  // Save the first build as the published site and serve it entirely offline.
+  await writeFile(
+    join(root, 'fetch.mjs'),
+    `
+    import { readFile } from 'node:fs/promises';
+    globalThis.fetch = async (url) => {
+      if (process.argv.includes('--first')) return new Response(null, {status:404});
+      const path = new URL(url).pathname.slice('/raster-style/'.length);
+      return new Response(await readFile('published/' + path));
+    };
+  `,
+  );
+  const verify = (...args) =>
+    spawnSync(
+      process.execPath,
+      ['--import', './fetch.mjs', 'scripts/build-site.mjs', '--verify-published', ...args],
+      { cwd: root, encoding: 'utf8' },
+    );
+  const limit = 2 * 1024 * 1024;
+  await schema(core, limit);
+  const first = verify('--first');
+  assert.equal(first.status, 0, first.stderr);
+  assert.match(first.stdout, /HTTP 404/);
+  await rename(join(root, '.build/site'), join(root, 'published'));
+  const next = verify();
+  assert.equal(next.status, 0, next.stderr);
+  assert.match(next.stdout, /Verified published content/);
+  await schema(core, limit + 1);
+  const oversized = verify('--first');
+  assert.notEqual(oversized.status, 0);
+  assert.match(oversized.stderr, /exceeds verification budget/);
 });

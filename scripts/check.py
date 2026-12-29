@@ -34,6 +34,7 @@ def main() -> None:
         (["cargo", "test", "--doc", "--locked"], ROOT),
         (["go", "build", "-o", str(ROOT / ".build/go-conformance"), "./cmd/conformance"], GO),
         (["cargo", "build", "--locked", "--bin", "conformance"], ROOT),
+        ([sys.executable, "scripts/conformance_test.py"], ROOT),
         ([sys.executable, "scripts/conformance.py"], ROOT),
         ([sys.executable, "scripts/check_package.py"], ROOT),
     ]
