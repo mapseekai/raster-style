@@ -51,6 +51,7 @@ pub struct ValidationReport {
 /// ```
 pub struct SchemaRegistry {
     resources: Arc<HashMap<String, Value>>,
+    registered_ids: HashSet<String>,
     validators: Mutex<SchemaCache>,
     core: Validator,
     core_fields: HashSet<String>,
@@ -79,6 +80,7 @@ impl SchemaRegistry {
                 .cloned()
                 .collect(),
             resources: Arc::new(HashMap::new()),
+            registered_ids: HashSet::new(),
             validators: Mutex::new(SchemaCache::default()),
             core: validator,
         };
@@ -93,23 +95,24 @@ impl SchemaRegistry {
     }
 
     /// Register an immutable draft 2020-12 resource. Register referenced resources separately.
+    /// ASCII identifiers that normalize to the same URI share a single resource key.
+    /// Declarations and execution support still require the exact registered `$id`.
     /// Previously constructed styles retain their validation report snapshots.
     ///
     /// # Errors
     /// Returns a JSON/budget error for invalid input, or `E_CONFIG` for an invalid
-    /// schema identity, draft, resource, duplicate registration or poisoned cache.
+    /// schema identity, draft, resource, URI-equivalent registration or poisoned cache.
     pub fn register(&mut self, schema: Value) -> Result<()> {
         let schema = normalize_value(schema)?;
         let id = schema["$id"]
             .as_str()
-            .filter(|id| schema_url(id))
-            .ok_or_else(|| {
-                Error::new(
-                    "E_CONFIG",
-                    "Schema $id must be an absolute HTTP(S) URL without a fragment",
-                )
-            })?;
-        if self.resources.contains_key(id) {
+            .ok_or_else(|| Error::new("E_CONFIG", "Schema $id must be a string"))?;
+        let uri = schema_resource_key(id)?;
+        self.insert_resource(id.to_owned(), uri, schema)
+    }
+
+    fn insert_resource(&mut self, id: String, uri: String, schema: Value) -> Result<()> {
+        if self.resources.contains_key(&uri) {
             return Err(Error::new("E_CONFIG", "Schema identity is already registered").at(id));
         }
         if schema.get("$schema").is_some_and(|draft| draft != DRAFT) {
@@ -126,12 +129,16 @@ impl SchemaRegistry {
             .get_mut()
             .map_err(|_| Error::new("E_CONFIG", "Schema cache lock is poisoned"))?
             .clear();
-        Arc::make_mut(&mut self.resources).insert(id.to_owned(), schema);
+        // References use normalized URIs; declarations retain exact registered identities.
+        self.registered_ids.insert(id);
+        Arc::make_mut(&mut self.resources).insert(uri, schema);
         Ok(())
     }
 
     /// Explicit resolution only; callers own network policy, allowlists, budgets and timeouts.
-    /// The callback is invoked once and its returned `$id` must equal `url` exactly.
+    /// Before invoking the callback, check the schema URL rules for all identifiers
+    /// and parse ASCII identifiers as URIs. Non-ASCII identifiers are kept verbatim.
+    /// The callback receives the original URL once and must return that exact `$id`.
     ///
     /// # Errors
     /// Propagates callback and registration failures; invalid or mismatched identities return `E_CONFIG`.
@@ -140,16 +147,14 @@ impl SchemaRegistry {
         url: &str,
         resolver: impl FnOnce(&str) -> Result<Value>,
     ) -> Result<()> {
-        if !schema_url(url) {
-            return Err(Error::new("E_CONFIG", "Invalid schema URL").at(url));
-        }
+        let uri = schema_resource_key(url)?;
         let schema = resolver(url)?;
         if schema["$id"] != url {
             return Err(
                 Error::new("E_CONFIG", "Resolved schema $id does not match the request").at(url),
             );
         }
-        self.register(schema)
+        self.insert_resource(url.to_owned(), uri, normalize_value(schema)?)
     }
 
     /// Parse and normalize a style without changing the input text.
@@ -207,7 +212,7 @@ impl SchemaRegistry {
         if let Some(declarations) = value["extensions"].as_array() {
             for declaration in declarations {
                 let url = declaration.as_str().expect("core-validated schema URL");
-                if self.resources.contains_key(url) {
+                if self.registered_ids.contains(url) {
                     known.push(url);
                 } else {
                     report.complete = false;
@@ -270,13 +275,22 @@ pub(crate) fn has_extension(style: &Value, url: &str) -> bool {
         .is_some_and(|items| items.iter().any(|item| item == url))
 }
 
-fn schema_url(url: &str) -> bool {
-    (url.starts_with("https://") || url.starts_with("http://"))
+fn schema_resource_key(url: &str) -> Result<String> {
+    let valid = (url.starts_with("https://") || url.starts_with("http://"))
         // Match the core schema's ECMAScript whitespace class.
         && !url.chars().any(|c| c == '#' || c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
         && url
             .split_once("://")
-            .is_some_and(|(_, rest)| !rest.is_empty())
+            .is_some_and(|(_, rest)| !rest.is_empty());
+    if !valid {
+        return Err(Error::new("E_CONFIG", "Invalid schema URL").at(url));
+    }
+    // URI normalization is ASCII-only. Keep non-ASCII schema IDs verbatim.
+    if !url.is_ascii() {
+        return Ok(url.to_owned());
+    }
+    let uri = Uri::parse(url).map_err(|_| Error::new("E_CONFIG", "Invalid schema URI").at(url))?;
+    Ok(uri.normalize().to_string())
 }
 
 #[derive(Clone, Default)]
@@ -400,19 +414,32 @@ mod tests {
     #[test]
     fn invalid_identities_never_invoke_the_resolver() {
         let mut registry = SchemaRegistry::new().unwrap();
-        for separator in [" ", "\u{a0}", "\u{feff}", "#"] {
-            let id = format!("https://example.test/a{separator}b");
+        for id in [
+            "https://example.test/a b",
+            "https://example.test/a\u{a0}b",
+            "https://example.test/a\u{feff}b",
+            "https://example.test/a#b",
+            "https://[bad",
+            "https://example.test/%zz",
+        ] {
             assert_eq!(
                 registry.register(json!({"$id": id})).unwrap_err().code,
-                "E_CONFIG"
+                "E_CONFIG",
+                "{id}"
             );
+            let mut calls = 0;
             assert_eq!(
                 registry
-                    .resolve(&id, |_| panic!("invalid schema URL"))
+                    .resolve(id, |url| {
+                        calls += 1;
+                        Ok(json!({"$id": url}))
+                    })
                     .unwrap_err()
                     .code,
-                "E_CONFIG"
+                "E_CONFIG",
+                "{id}"
             );
+            assert_eq!(calls, 0, "{id}");
         }
         registry
             .resolve("https://example.test/a\u{85}b", |id| Ok(json!({"$id": id})))
@@ -461,6 +488,146 @@ mod tests {
                 .code,
             "E_CONFIG"
         );
+    }
+
+    #[test]
+    fn resource_uri_aliases_preserve_exact_declarations_and_cached_constraints() {
+        for (id, alias) in [
+            (
+                "https://EXAMPLE.test/review/schema.json",
+                "https://example.test/review/schema.json",
+            ),
+            (
+                "https://example.test/a/../review/schema.json",
+                "https://example.test/review/schema.json",
+            ),
+            (
+                "https://example.test/%7Ereview/schema.json",
+                "https://example.test/~review/schema.json",
+            ),
+        ] {
+            let mut registry = SchemaRegistry::new().unwrap();
+            registry
+                .register(json!({"$id":id,"properties":{"vendor":{"const":2}}}))
+                .unwrap();
+            let mut value = json!({"version":"3.0","renderer":{"type":"gray","bidx":[1]},"extensions":[id],"vendor":2});
+            let style = registry.parse_json(&value.to_string()).unwrap();
+            assert!(style.validation().complete, "{id}");
+            assert_eq!(style.as_value()["extensions"], json!([id]));
+            style.require_extension_support(&[id]).unwrap();
+            assert_eq!(
+                style.require_extension_support(&[alias]).unwrap_err().code,
+                "E_UNSUPPORTED_EXTENSION"
+            );
+
+            assert_eq!(registry.validators.lock().unwrap().len(), 1);
+            assert_eq!(
+                registry
+                    .register(json!({"$id":alias,"properties":{"vendor":{"const":1}}}))
+                    .unwrap_err()
+                    .code,
+                "E_CONFIG"
+            );
+            assert_eq!(registry.validators.lock().unwrap().len(), 1);
+            registry.validate_json(&value.to_string()).unwrap();
+            value["vendor"] = json!(1);
+            assert_eq!(
+                registry.validate_json(&value.to_string()).unwrap_err().code,
+                "E_SCHEMA"
+            );
+
+            value["extensions"] = json!([alias]);
+            let report = registry.inspect_json(&value.to_string()).unwrap();
+            assert!(!report.complete);
+            assert_eq!(report.unresolved_schemas, vec![alias]);
+            assert_eq!(
+                registry
+                    .resolve(id, |request| {
+                        assert_eq!(request, id);
+                        Ok(json!({"$id":alias}))
+                    })
+                    .unwrap_err()
+                    .code,
+                "E_CONFIG"
+            );
+        }
+    }
+
+    #[test]
+    fn resource_uri_normalization_preserves_path_and_query_case() {
+        let mut registry = SchemaRegistry::new().unwrap();
+        let resources = [
+            ("https://example.test/Path", 1),
+            ("https://example.test/path", 2),
+            ("https://example.test/path?Revision=A", 3),
+            ("https://example.test/path?Revision=a", 4),
+        ];
+        for (id, expected) in resources {
+            registry
+                .register(json!({"$id":id,"properties":{"vendor":{"const":expected}}}))
+                .unwrap();
+        }
+        for (id, expected) in resources {
+            let mut value = json!({"version":"3.0","renderer":{"type":"gray","bidx":[1]},"extensions":[id],"vendor":expected});
+            registry.validate_json(&value.to_string()).unwrap();
+            value["vendor"] = json!(0);
+            assert_eq!(
+                registry.validate_json(&value.to_string()).unwrap_err().code,
+                "E_SCHEMA",
+                "{id}"
+            );
+        }
+    }
+
+    #[test]
+    fn resource_uri_references_resolve_after_registration_clears_cached_failure() {
+        let id = "https://EXAMPLE.test/a/../refs/root.json";
+        let part = "https://EXAMPLE.test/refs/%7Eparts.json";
+        for reference in [
+            "./%7Eparts.json#/$defs/vendor",
+            "https://example.test/refs/~parts.json#/$defs/vendor",
+        ] {
+            let mut registry = SchemaRegistry::new().unwrap();
+            registry
+                .register(json!({"$id":id,"properties":{"vendor":{"$ref":reference}}}))
+                .unwrap();
+            let mut value = json!({"version":"3.0","renderer":{"type":"gray","bidx":[1]},"extensions":[id],"vendor":2});
+            assert_eq!(
+                registry.validate_json(&value.to_string()).unwrap_err().code,
+                "E_SCHEMA_UNRESOLVED"
+            );
+            assert_eq!(registry.validators.lock().unwrap().len(), 1);
+            registry
+                .register(json!({"$id":part,"$defs":{"vendor":{"const":2}}}))
+                .unwrap();
+            assert_eq!(registry.validators.lock().unwrap().len(), 0);
+            registry.validate_json(&value.to_string()).unwrap();
+            value["vendor"] = json!(1);
+            assert_eq!(
+                registry.validate_json(&value.to_string()).unwrap_err().code,
+                "E_SCHEMA"
+            );
+        }
+    }
+
+    #[test]
+    fn resolution_preserves_the_requested_identity_for_normalized_resources() {
+        let mut registry = SchemaRegistry::new().unwrap();
+        let id = "https://EXAMPLE.test/a/../%7Ereview/v1";
+        let mut calls = 0;
+        registry
+            .resolve(id, |request| {
+                calls += 1;
+                assert_eq!(request, id);
+                Ok(json!({"$id": request, "properties": {"vendor": {"const": 1}}}))
+            })
+            .unwrap();
+        assert_eq!(calls, 1);
+        let style = json!({
+            "version": "3.0", "renderer": {"type": "gray", "bidx": [1]},
+            "extensions": [id], "vendor": 1
+        });
+        registry.validate_json(&style.to_string()).unwrap();
     }
 
     #[test]

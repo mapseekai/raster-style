@@ -40,12 +40,12 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
         "Renderer channel cardinality mismatch",
     )?;
     let stretch = &style["stretch"];
-    for key in ["rescale", "curves"] {
+    for (key, path) in [("rescale", "stretch.rescale"), ("curves", "stretch.curves")] {
         if let Some(values) = stretch.get(key) {
             let count = array(values).len();
             require(
                 count == 1 || count == channels,
-                key,
+                path,
                 "Expected one value or one per channel",
             )?;
         }
@@ -53,14 +53,14 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
     for pair in array(&stretch["rescale"]) {
         require(
             number(&pair[0]) < number(&pair[1]),
-            "rescale",
+            "stretch.rescale",
             "Range must increase",
         )?;
     }
     if let Some(pair) = stretch.get("percentiles") {
         require(
             number(&pair[0]) < number(&pair[1]),
-            "percentiles",
+            "stretch.percentiles",
             "Percentiles must increase",
         )?;
     }
@@ -69,7 +69,7 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
             array(curve)
                 .iter()
                 .all(|point| (0.0..=1.0).contains(&number(&point[1]))),
-            "curves",
+            "stretch.curves",
             "Curve output must be in [0,1]",
         )?;
         require(
@@ -77,7 +77,7 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
                 number(&pair[0][0]) < number(&pair[1][0])
                     && number(&pair[0][1]) <= number(&pair[1][1])
             }),
-            "curves",
+            "stretch.curves",
             "Curve must be monotonic",
         )?;
     }
@@ -96,10 +96,14 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
         || color_map["domain"] == "data";
     if bypass {
         require(
-            stretch["method"].as_str().unwrap_or("none") == "none"
-                && style["effects"].get("color_formula").is_none(),
-            "method",
+            stretch["method"].as_str().unwrap_or("none") == "none",
+            "stretch.method",
             "Data-domain renderer must bypass stretch",
+        )?;
+        require(
+            style["effects"].get("color_formula").is_none(),
+            "effects.color_formula",
+            "Data-domain renderer must bypass color formula",
         )?;
         require(
             stretch.get("range_policy").is_none(),
@@ -114,7 +118,7 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
                 stops
                     .windows(2)
                     .all(|pair| number(&pair[0]["value"]) < number(&pair[1]["value"])),
-                "color_mapping.stops",
+                "renderer.color_mapping.stops",
                 "Stops must increase",
             )?;
             if color_map["domain"] == "normalized" {
@@ -122,7 +126,7 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
                     stops
                         .iter()
                         .all(|stop| (0.0..=1.0).contains(&number(&stop["value"]))),
-                    "color_mapping.stops",
+                    "renderer.color_mapping.stops",
                     "Normalized stops must be in [0,1]",
                 )?;
             }
@@ -131,12 +135,12 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
             let breaks = array(&color_map["breaks"]);
             require(
                 array(&color_map["colors"]).len() + 1 == breaks.len(),
-                "color_mapping",
+                "renderer.color_mapping",
                 "Break/color cardinality mismatch",
             )?;
             require(
                 increasing(breaks),
-                "color_mapping.breaks",
+                "renderer.color_mapping.breaks",
                 "Breaks must increase",
             )?;
         }
@@ -148,7 +152,7 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
             values.sort_by(f64::total_cmp);
             require(
                 values.windows(2).all(|pair| pair[0] != pair[1]),
-                "color_mapping.entries",
+                "renderer.color_mapping.entries",
                 "Exact keys must be unique",
             )?;
         }
@@ -160,18 +164,21 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
         &Value::Null
     };
     if renderer_type == "categorized" {
-        for key in ["read", "reproject"] {
+        for (key, path) in [
+            ("read", "resampling.read"),
+            ("reproject", "resampling.reproject"),
+        ] {
             if let Some(value) = style["resampling"].get(key) {
                 require(
                     value == "nearest" || value == "mode",
-                    key,
+                    path,
                     "Categorical rendering requires nearest or mode",
                 )?;
             }
         }
         require(
             mosaic["pixel_selection"] != "mean" && mosaic["pixel_selection"] != "median",
-            "pixel_selection",
+            "raster:mosaic.pixel_selection",
             "Categorical rendering forbids arithmetic mosaic",
         )?;
     }
@@ -195,13 +202,13 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
     if let Some(rank) = mosaic.get("rank_channel") {
         require(
             mosaic["pixel_selection"] == "highest" || mosaic["pixel_selection"] == "lowest",
-            "rank_channel",
+            "raster:mosaic.rank_channel",
             "Rank applies only to highest/lowest",
         )?;
         if mosaic["stage"] == "after_channels" {
             require(
                 number(rank) <= channels as f64,
-                "rank_channel",
+                "raster:mosaic.rank_channel",
                 "Rank channel is out of bounds",
             )?;
         } else if renderer.get("bidx").is_some() || renderer.get("index").is_some() {
@@ -216,10 +223,103 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
             inputs.dedup();
             require(
                 number(rank) <= inputs.len() as f64,
-                "rank_channel",
+                "raster:mosaic.rank_channel",
                 "Rank channel exceeds the distinct input band count",
             )?;
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn data_domain_errors_identify_the_offending_operation() {
+        let formula = json!([{"op":"gamma", "channels":"r", "value":2}]);
+        let mut style = json!({
+            "version":"3.0",
+            "renderer":{"type":"single_color", "bidx":[1], "color":"#000000"},
+            "effects":{"color_formula":formula}
+        });
+        for method in [None, Some("none"), Some("minmax")] {
+            if let Some(method) = method {
+                style["stretch"] = json!({"method":method});
+            }
+            let error = crate::Style::from_value(style.clone()).unwrap_err();
+            assert_eq!(error.code, "E_SEMANTIC");
+            let expected = if method == Some("minmax") {
+                "stretch.method"
+            } else {
+                "effects.color_formula"
+            };
+            assert_eq!(error.path, expected);
+        }
+        style["stretch"] = json!({"method":"none"});
+        style["effects"] = json!({"post_color_formula":formula});
+        crate::Style::from_value(style).unwrap();
+    }
+
+    #[test]
+    fn semantic_errors_use_v3_field_paths() {
+        let cases = [
+            (
+                "renderer",
+                json!({"version":"3.0", "renderer":{"type":"rgb", "bidx":[1]}}),
+            ),
+            (
+                "stretch.rescale",
+                json!({
+                    "version":"3.0", "renderer":{"type":"gray", "bidx":[1]},
+                    "stretch":{"method":"linear", "rescale":[[0,1],[0,2]]}
+                }),
+            ),
+            (
+                "stretch.method",
+                json!({
+                    "version":"3.0",
+                    "renderer":{"type":"single_color", "bidx":[1], "color":"#000000"},
+                    "stretch":{"method":"minmax"}
+                }),
+            ),
+            (
+                "renderer.color_mapping.stops",
+                json!({
+                    "version":"3.0",
+                    "renderer":{
+                        "type":"pseudocolor", "bidx":[1],
+                        "color_mapping":{
+                            "mode":"continuous", "domain":"normalized",
+                            "stops":[{"value":1,"color":"#000000"},{"value":0,"color":"#ffffff"}]
+                        }
+                    }
+                }),
+            ),
+            (
+                "resampling.read",
+                json!({
+                    "version":"3.0",
+                    "renderer":{"type":"categorized", "bidx":[1], "colormap_name":"landcover"},
+                    "resampling":{"read":"bilinear"}
+                }),
+            ),
+            (
+                "raster:mosaic.rank_channel",
+                json!({
+                    "version":"3.0", "renderer":{"type":"gray", "bidx":[1]},
+                    "extensions":[MOSAIC_SCHEMA_URL],
+                    "raster:mosaic":{
+                        "pixel_selection":"highest", "stage":"after_channels", "rank_channel":2
+                    }
+                }),
+            ),
+        ];
+        for (path, document) in cases {
+            let error = crate::Style::from_value(document).unwrap_err();
+            assert_eq!(error.code, "E_SEMANTIC", "{path}");
+            assert_eq!(error.path, path);
+        }
+    }
 }

@@ -4,8 +4,11 @@ use thiserror::Error;
 #[derive(Debug, Clone, Error)]
 #[error("{code}: {message}")]
 pub struct Error {
+    /// Stable cross-language category, such as `E_JSON` or `E_LIMIT`.
     pub code: &'static str,
+    /// Human-readable diagnostic; wording is not a stable API contract.
     pub message: String,
+    /// Related field or schema resource; empty when no location is available.
     pub path: String,
 }
 
@@ -24,4 +27,5 @@ impl Error {
     }
 }
 
+/// Result of a Raster Style operation using the SDK's error categories.
 pub type Result<T> = std::result::Result<T, Error>;
