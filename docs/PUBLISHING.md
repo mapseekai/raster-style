@@ -44,15 +44,15 @@ pnpm check:published
 
 ## SDK 发布渠道
 
-SDK 0.4.0 对应核心协议 3.0 与 Q3 绑定，三个语言包使用一致的 SDK 版本：
+SDK 0.5.0 对应核心协议 3.0 与 Q3 绑定，三个语言包使用一致的 SDK 版本：
 
 | SDK        | 发布渠道    | 版本标识                                               |
 | ---------- | ----------- | ------------------------------------------------------ |
-| TypeScript | npm         | `@mapseek/raster-style@0.4.0`                          |
-| Go         | Go 模块代理 | `github.com/mapseekai/raster-style/packages/go@v0.4.0` |
-| Rust       | crates.io   | `raster-style@0.4.0`                                   |
+| TypeScript | npm         | `@mapseek/raster-style@0.5.0`                          |
+| Go         | Go 模块代理 | `github.com/mapseekai/raster-style/packages/go@v0.5.0` |
+| Rust       | crates.io   | `raster-style@0.5.0`                                   |
 
-先运行 `pnpm test:all` 并在工作区之外验收安装包，提交并推送发布源码，等待 CI 成功。项目标签 `v0.4.0` 与 Go 子模块标签 `packages/go/v0.4.0` 指向同一提交。随后发布 npm 和 crates.io 包，通过各渠道下载精确版本，核对完整性并运行独立消费者，再创建 GitHub Release。
+先运行 `pnpm test:all` 并在工作区之外验收安装包，提交并推送发布源码，等待 CI 成功。项目标签 `v0.5.0` 与 Go 子模块标签 `packages/go/v0.5.0` 指向同一提交。随后发布 npm 和 crates.io 包，通过各渠道下载精确版本，核对完整性并运行独立消费者，再创建 GitHub Release。
 
 Schema 站点随 `main` 的 CI 成功结果构建和部署。发布验收同时记录 CI、Pages、部署提交 SHA，以及首页、索引和各 Schema 与本地产物一致的内容哈希。
 
