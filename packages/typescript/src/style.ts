@@ -16,14 +16,20 @@ export function normalizeStyle(
   value: unknown,
   schemas: SchemaRegistry = defaultSchemas,
 ): RasterStyle {
+  return normalizeAndInspect(value, schemas).style;
+}
+
+function normalizeAndInspect(value: unknown, schemas: SchemaRegistry) {
   const document = parseJsonStrict(canonicalJson(value));
   schemas.check(document);
   normalizeProfile(document as JsonObject);
   validateSemantics(document as JsonObject);
   normalizeColors(document as JsonObject);
   // Normalization must not violate constraints imposed by an extension on core fields.
-  schemas.check(document);
-  return document as unknown as RasterStyle;
+  // Defaults and expanded colors also count toward the final JSON budgets.
+  canonicalJson(document);
+  const report = schemas.check(document);
+  return { style: document as unknown as RasterStyle, report };
 }
 
 /** Strictly parse raw JSON before normalization, rejecting duplicate keys and invalid Unicode. */
@@ -39,7 +45,7 @@ export function inspectStyle(
   value: unknown,
   schemas: SchemaRegistry = defaultSchemas,
 ): ValidationReport {
-  return schemas.check(normalizeStyle(value, schemas));
+  return normalizeAndInspect(value, schemas).report;
 }
 
 /**

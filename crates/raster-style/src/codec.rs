@@ -337,6 +337,8 @@ impl Codec {
                 set_path(&mut document, &binding.path, decoded);
             }
         }
+        // Bound the whole Q3 document before normalization can shrink it.
+        canonical_value(&document)?;
         Style::from_validated_value(document)
     }
 

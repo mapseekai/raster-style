@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
-use crate::json::{canonical_value, parse_strict};
+use crate::json::{canonical_value, normalize_value, parse_strict};
 use crate::schema_cache::SchemaCache;
 use crate::style::Style;
 
@@ -99,7 +99,7 @@ impl SchemaRegistry {
     /// Returns a JSON/budget error for invalid input, or `E_CONFIG` for an invalid
     /// schema identity, draft, resource, duplicate registration or poisoned cache.
     pub fn register(&mut self, schema: Value) -> Result<()> {
-        let schema = parse_strict(&canonical_value(&schema)?)?;
+        let schema = normalize_value(schema)?;
         let id = schema["$id"]
             .as_str()
             .filter(|id| schema_url(id))

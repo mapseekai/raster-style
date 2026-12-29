@@ -290,6 +290,10 @@ func (codec *Codec) DecodeQuery(query string) (*Style, error) {
 			setPath(document, binding.Path, decoded)
 		}
 	}
+	// Bound the whole Q3 document before normalization can shrink it.
+	if _, err := canonicalJSON(document); err != nil {
+		return nil, err
+	}
 	return newStyle(document)
 }
 

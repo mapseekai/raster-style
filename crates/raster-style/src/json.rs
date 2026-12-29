@@ -177,12 +177,53 @@ pub(crate) fn parse_strict(text: &str) -> Result<Value> {
 }
 
 pub(crate) fn canonical_value(value: &Value) -> Result<String> {
+    check_budget(value)?;
     let text = serde_json_canonicalizer::to_string(value)
         .map_err(|_| Error::new("E_JSON", "JCS serialization failed"))?;
     if text.len() > MAX_JSON_BYTES {
         return Err(Error::new("E_LIMIT", "JSON byte budget exceeded"));
     }
     Ok(text)
+}
+
+pub(crate) fn normalize_value(value: Value) -> Result<Value> {
+    let text = canonical_value(&value);
+    if text.is_err() {
+        // Rejected owned values may be too deep for Value's recursive drop.
+        let mut pending = vec![value];
+        while let Some(value) = pending.pop() {
+            match value {
+                Value::Array(items) => pending.extend(items),
+                Value::Object(fields) => pending.extend(fields.into_iter().map(|(_, value)| value)),
+                _ => {}
+            }
+        }
+    }
+    parse_strict(&text?)
+}
+
+fn check_budget(value: &Value) -> Result<()> {
+    fn visit(value: &Value, depth: usize, nodes: &mut usize) -> Result<()> {
+        *nodes += 1;
+        if depth > MAX_DEPTH || *nodes > MAX_NODES {
+            return Err(Error::new("E_LIMIT", "JSON complexity budget exceeded"));
+        }
+        match value {
+            Value::Array(items) => {
+                for item in items {
+                    visit(item, depth + 1, nodes)?;
+                }
+            }
+            Value::Object(fields) => {
+                for item in fields.values() {
+                    visit(item, depth + 1, nodes)?;
+                }
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+    visit(value, 0, &mut 0)
 }
 
 /// Strict JSON to RFC 8785, with ECMAScript-compatible binary64 number semantics.

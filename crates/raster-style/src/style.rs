@@ -4,7 +4,7 @@ use serde::{de, de::DeserializeSeed, Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 
 use crate::error::{Error, Result};
-use crate::json::{canonical_value, parse_strict, StrictSeed};
+use crate::json::{canonical_value, normalize_value, parse_strict, StrictSeed};
 use crate::schema::{
     default_schemas, has_extension, SchemaRegistry, ValidationReport, TILE_SCHEMA_URL,
 };
@@ -34,7 +34,7 @@ impl Style {
     /// # Errors
     /// Returns the serialization errors or the validation errors of [`Self::from_json`].
     pub fn from_value(value: Value) -> Result<Self> {
-        Self::from_json(&canonical_value(&value)?)
+        Self::from_validated_value(normalize_value(value)?)
     }
 
     pub(crate) fn from_validated_value(value: Value) -> Result<Self> {
@@ -98,7 +98,7 @@ impl Style {
     /// Serialize the normalized document as RFC 8785 canonical JSON.
     ///
     /// # Errors
-    /// Returns `E_JSON` on serialization failure or `E_LIMIT` if the byte budget is exceeded.
+    /// Returns `E_JSON` on serialization failure or `E_LIMIT` if a JSON budget is exceeded.
     pub fn to_json(&self) -> Result<String> {
         canonical_value(&self.value)
     }

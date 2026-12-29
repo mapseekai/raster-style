@@ -6,7 +6,7 @@ import { assertUnicode, byteLength, canonicalJson, parseJsonStrict } from './jso
 import type { JsonObject, JsonValue } from './json.js';
 import { coreFields } from './schema.js';
 import { getPath, setPath } from './paths.js';
-import { normalizeStyle, parseStyle } from './style.js';
+import { normalizeStyle } from './style.js';
 
 export interface CodecOptions {
   /** Encoded UTF-8 query budget. Defaults to 8192 bytes. */
@@ -204,7 +204,7 @@ export function decodeQuery(query: string, options?: CodecOptions): RasterStyle 
   return (options ? new QueryCodec(options) : defaultCodec).decode(query);
 }
 export function jsonToQuery(json: string, options?: CodecOptions): string {
-  return encodeQuery(parseStyle(json), options);
+  return encodeQuery(parseJsonStrict(json), options);
 }
 export function queryToJson(query: string, options?: CodecOptions): string {
   return canonicalJson(decodeQuery(query, options));
