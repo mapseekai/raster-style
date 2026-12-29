@@ -122,6 +122,10 @@ let query = encode_query(&style)?;
 
 SchemaRegistry 提供 new、register(Value)、resolve、parse_json、inspect_json 和 validate_json；包级 validate_json 使用内置注册表。Style::validation() 返回只读报告，require_extension_support 检查精确执行版本。注册需要可变借用，解析与校验可并发只读调用。
 
+Rust 的 `register` 和 `resolve` 使用相同的标识校验。标识须以 `http://` 或 `https://` 开头，前缀后须有内容，且不得包含 ECMAScript 空白字符或 `#`。只有纯 ASCII 标识会进一步检查 URI 语法。任一检查失败时，`resolve` 在调用解析回调前返回 `E_CONFIG`。回调接收原始 URL，返回的 `$id` 必须与其完全相同。扩展声明和执行支持也按原始 URL 精确匹配。
+
+Rust 按规范化后的 ASCII URI 查找引用。主机名大小写、路径中的点段或未保留字符的百分号编码可能使两个地址指向同一资源，重复注册会返回 `E_CONFIG`。路径和查询参数的大小写保留。Go 和 TypeScript 注册时按原文查重。跨 SDK 使用时，请为每份资源选定唯一的 URL。Rust 按原文注册非 ASCII 标识，组合引用时建议在声明、`$id` 和 `$ref` 中统一使用 UTF-8 百分号编码。
+
 Style 支持 Clone、Serialize、Deserialize。as_value() 只读访问，into_value() 转移文档所有权。签名或字节比较使用 to_json() 的 JCS 文本；普通序列化使用 serde_json。Style::from_json 保留原始重复键检测；from_value 检查已解析值。
 
 Q3 合并及规范化后的完整文档均受 JSON 字节、深度和节点预算限制。程序化 `Value` 在序列化前检查复杂度。即使下游启用 `serde_json` 的 `arbitrary_precision` 特性，数值仍按有限 binary64 处理。通用 `Deserialize` 无法获知原始空白占用的字节数。要执行 2 MiB 的原始输入限制，请使用 `Style::from_json` 或限制请求体大小。

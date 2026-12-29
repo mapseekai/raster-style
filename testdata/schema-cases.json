@@ -2815,6 +2815,64 @@
       }
     },
     {
+      "name": "uri-aliases-do-not-declare-the-registered-identity",
+      "op": "inspect",
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://EXAMPLE.test/not-a-field-name/v1.0.0/schema.json",
+          "https://example.test/other/../not-a-field-name/v1.0.0/schema.json",
+          "https://example.test/%6Eot-a-field-name/v1.0.0/schema.json"
+        ],
+        "unrelated_gain": 2,
+        "vendor:annotation": "图层 + #ABCDEF"
+      },
+      "schemas": [
+        "multi"
+      ],
+      "expected": {
+        "complete": false,
+        "unresolvedSchemas": [
+          "https://EXAMPLE.test/not-a-field-name/v1.0.0/schema.json",
+          "https://example.test/other/../not-a-field-name/v1.0.0/schema.json",
+          "https://example.test/%6Eot-a-field-name/v1.0.0/schema.json"
+        ]
+      }
+    },
+    {
+      "name": "uri-aliases-do-not-grant-execution-support",
+      "op": "support",
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://example.test/not-a-field-name/v1.0.0/schema.json"
+        ],
+        "unrelated_gain": 2,
+        "vendor:annotation": "图层 + #ABCDEF"
+      },
+      "schemas": [
+        "multi"
+      ],
+      "supported": [
+        "https://EXAMPLE.test/not-a-field-name/v1.0.0/schema.json",
+        "https://example.test/other/../not-a-field-name/v1.0.0/schema.json",
+        "https://example.test/%6Eot-a-field-name/v1.0.0/schema.json"
+      ],
+      "code": "E_UNSUPPORTED_EXTENSION"
+    },
+    {
       "name": "known-and-unknown-partial",
       "op": "inspect",
       "style": {
