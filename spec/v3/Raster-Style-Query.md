@@ -61,6 +61,6 @@ extension_fields={"raster:tile":{"format":"webp","quality":85,"tilesize":256}}
 
 输入必须显式提供 version=3.0。只有绑定表中的 Query 名称合法；旧图像与镶嵌短参数不转换为扩展。extension_fields 合并后仍经过核心与可用扩展 Schema 校验。未取得 Schema 时配置被保留，但不等于完整校验通过，执行前须显式检查。
 
-默认 Query 上限 8192 个 UTF-8 字节、256 个参数；JSON 2 MiB、深度 64。编码与解码均检查预算。超长样式由服务端样式引用传输，不由 SDK 截断。若声明 Tile，服务路由输出格式必须与实际 Tile.format 一致。
+默认 Query 上限 8192 个 UTF-8 字节、256 个参数。JSON 上限为 2 MiB、深度 64、300,000 个值节点。多个 JSON 片段合并成样式后共享整份文档的预算，规范化补入的字段值也计入。编码与解码均检查预算。超长样式由服务端样式引用传输，不由 SDK 截断。若声明 Tile，服务路由输出格式必须与实际 Tile.format 一致。
 
 [SDK 接口](../../docs/SDK.md)说明配置保留、完整校验和执行支持检查。

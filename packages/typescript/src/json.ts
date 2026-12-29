@@ -53,7 +53,14 @@ export function canonicalJson(value: unknown): string {
       ) {
         fail('E_JSON', 'Sparse or decorated arrays are not JSON');
       }
-      output = '[' + Array.from(current, (item) => visit(item, depth + 1)).join(',') + ']';
+      const items: string[] = [];
+      for (let index = 0; index < current.length; index++) {
+        const descriptor = Object.getOwnPropertyDescriptor(current, index);
+        if (!descriptor?.enumerable || !('value' in descriptor))
+          fail('E_JSON', 'JSON arrays require own data properties');
+        items.push(visit(descriptor.value, depth + 1));
+      }
+      output = '[' + items.join(',') + ']';
     } else {
       if (![Object.prototype, null].includes(Object.getPrototypeOf(current))) {
         fail('E_JSON', 'Only plain JSON objects are accepted');

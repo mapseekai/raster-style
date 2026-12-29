@@ -1,4 +1,4 @@
-import { readSchemaResponse } from './schema-download.mjs';
+import { checkSchemaSize, readSchemaResponse } from './schema-download.mjs';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cp, mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
@@ -20,6 +20,7 @@ async function inspect(directory) {
       await inspect(path);
     } else if (entry.name.endsWith('schema.json')) {
       const content = await readFile(path);
+      checkSchemaSize(content, path);
       const schema = JSON.parse(content.toString('utf8'));
       const publishedPath = relative(root, path).replaceAll('\\', '/');
       const expected = new URL(publishedPath, base).href;
@@ -50,6 +51,9 @@ for (const name of ['mosaic', 'tile']) {
   assert(identities.has(`${base}extensions/raster/${name}/v1.0.0/schema.json`));
 }
 
+const indexBytes = Buffer.from(`${JSON.stringify(schemas, null, 2)}\n`);
+checkSchemaSize(indexBytes, 'schemas.json');
+
 // Only the generated publication directory is replaced; source files remain untouched.
 await rm(output, { recursive: true, force: true });
 await mkdir(output, { recursive: true });
@@ -57,7 +61,7 @@ for (const directory of ['spec/v3', 'extensions']) {
   await cp(resolve(root, directory), resolve(output, directory), { recursive: true });
 }
 await writeFile(resolve(output, '.nojekyll'), '');
-await writeFile(resolve(output, 'schemas.json'), `${JSON.stringify(schemas, null, 2)}\n`);
+await writeFile(resolve(output, 'schemas.json'), indexBytes);
 const links = schemas
   .map((schema) => `<li><a href="${schema.path}">${schema.path}</a></li>`)
   .join('\n');

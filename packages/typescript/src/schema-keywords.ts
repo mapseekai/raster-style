@@ -3,10 +3,55 @@ import type { CodeKeywordDefinition, KeywordCxt } from 'ajv';
 import { _, and, Name, not, or } from 'ajv/dist/compile/codegen/index.js';
 import { evaluatedPropsToName, mergeEvaluated, Type } from 'ajv/dist/compile/util.js';
 import { propertyInData, usePattern } from 'ajv/dist/vocabularies/code.js';
+import { canonicalJson } from './json.js';
+
+// JSON-encoded primitives cannot collide with the canonical form of a container.
+function equalityKey(value: unknown): string {
+  return value !== null && typeof value === 'object' ? canonicalJson(value) : JSON.stringify(value);
+}
 
 /** Shared dialect settings for core, extension and meta-schema compilation. */
 export function createSchemaValidator(): Ajv2020 {
   const ajv = new Ajv2020({ strict: false, ownProperties: true });
+  // Equality is over JSON values. Extension objects can have null prototypes
+  // and arbitrary fields (including valueOf), so never call methods on them.
+  ajv.removeKeyword('const').addKeyword({
+    keyword: 'const',
+    errors: false,
+    compile(expected: unknown) {
+      if (expected === null || typeof expected !== 'object')
+        return (value: unknown) => value === expected;
+      const key = canonicalJson(expected);
+      return (value: unknown) => canonicalJson(value) === key;
+    },
+  });
+  ajv.removeKeyword('enum').addKeyword({
+    keyword: 'enum',
+    schemaType: 'array',
+    errors: false,
+    compile(options: unknown[]) {
+      const keys = new Set(options.map(equalityKey));
+      return (value: unknown) => keys.has(equalityKey(value));
+    },
+  });
+  ajv.removeKeyword('uniqueItems').addKeyword({
+    keyword: 'uniqueItems',
+    type: 'array',
+    schemaType: 'boolean',
+    errors: false,
+    compile(unique: boolean) {
+      return (items: unknown[]) => {
+        if (!unique) return true;
+        const seen = new Set<string>();
+        for (const item of items) {
+          const key = equalityKey(item);
+          if (seen.has(key)) return false;
+          seen.add(key);
+        }
+        return true;
+      };
+    },
+  });
   ajv.removeKeyword('multipleOf').addKeyword({
     keyword: 'multipleOf',
     type: 'number',

@@ -237,3 +237,30 @@ func loadSchemaFixtures(t *testing.T) schemaFixtures {
 	}
 	return fixtures
 }
+
+func TestSchemaIdentityWhitespace(t *testing.T) {
+	registry, err := NewSchemaRegistry()
+	if err != nil {
+		t.Fatal(err)
+	}
+	calls := 0
+	resolver := func(id string) ([]byte, error) {
+		calls++
+		return json.Marshal(map[string]string{"$id": id})
+	}
+	for _, part := range []string{" ", "\u00a0", "\ufeff", "#"} {
+		url := "https://example.test/a" + part + "b"
+		data, _ := json.Marshal(map[string]string{"$id": url})
+		assertCode(t, registry.Register(data), "E_CONFIG")
+		assertCode(t, registry.Resolve(url, resolver), "E_CONFIG")
+	}
+	if calls != 0 {
+		t.Fatalf("invalid identity invoked resolver %d times", calls)
+	}
+	if err := registry.Resolve("https://example.test/a\u0085b", resolver); err != nil || calls != 1 {
+		t.Fatalf("non-whitespace identity: %v, calls %d", err, calls)
+	}
+	if err := registry.Resolve("https://example.test/a%C2%A0b", resolver); err != nil || calls != 2 {
+		t.Fatalf("escaped URL: %v, calls %d", err, calls)
+	}
+}

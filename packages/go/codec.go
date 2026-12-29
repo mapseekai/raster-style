@@ -21,6 +21,7 @@ type Options struct {
 }
 
 // Codec holds immutable configuration and can be shared by request handlers.
+// Construct it with NewCodec. A nil or zero-value Codec returns E_CONFIG.
 type Codec struct {
 	maxQueryBytes int
 	maxParameters int
@@ -184,9 +185,16 @@ func decodeValue(value, codec string) (any, error) {
 	}
 }
 
+func (codec *Codec) checkInitialized() error {
+	if codec == nil || codec.schemas == nil {
+		return failure("E_CONFIG", "Use NewCodec to initialize the codec", "")
+	}
+	return nil
+}
+
 func (codec *Codec) EncodeQuery(style *Style) (string, error) {
-	if codec == nil {
-		return "", failure("E_CONFIG", "Nil Codec", "")
+	if err := codec.checkInitialized(); err != nil {
+		return "", err
 	}
 	if style == nil || style.document == nil {
 		return "", failure("E_SCHEMA", "Uninitialized Style", "")
@@ -229,8 +237,8 @@ func (codec *Codec) EncodeQuery(style *Style) (string, error) {
 }
 
 func (codec *Codec) DecodeQuery(query string) (*Style, error) {
-	if codec == nil {
-		return nil, failure("E_CONFIG", "Nil Codec", "")
+	if err := codec.checkInitialized(); err != nil {
+		return nil, err
 	}
 	raw := strings.TrimPrefix(query, "?")
 	if len(raw) > codec.maxQueryBytes {
@@ -290,10 +298,17 @@ func (codec *Codec) DecodeQuery(query string) (*Style, error) {
 			setPath(document, binding.Path, decoded)
 		}
 	}
+	// Bound the whole Q3 document before normalization can shrink it.
+	if _, err := canonicalJSON(document); err != nil {
+		return nil, err
+	}
 	return newStyle(document)
 }
 
 func (codec *Codec) JSONToQuery(data []byte) (string, error) {
+	if err := codec.checkInitialized(); err != nil {
+		return "", err
+	}
 	style, err := ParseJSON(data)
 	if err != nil {
 		return "", err

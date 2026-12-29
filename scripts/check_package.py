@@ -49,9 +49,13 @@ def main() -> None:
                 raise AssertionError(f"Packaged fixture differs from its source: {fixture.name}")
         # Crate entries have normalized mtimes; an old target can reuse stale test binaries.
         environment = {**os.environ, "CARGO_TARGET_DIR": str(destination / "target")}
-        for scope in ["--all-targets", "--doc"]:
+        for arguments in [
+            ["--all-targets"],
+            ["--all-targets", "--features", "serde_json/arbitrary_precision"],
+            ["--doc"],
+        ]:
             subprocess.run([
-                "cargo", "test", scope, "--locked", "--offline",
+                "cargo", "test", *arguments, "--locked", "--offline",
                 "--manifest-path", str(extracted / "Cargo.toml"),
             ], cwd=extracted, env=environment, check=True)
 
@@ -59,6 +63,7 @@ def main() -> None:
         "package": name,
         "package_build_passed": True,
         "isolated_package_tests_passed": True,
+        "arbitrary_precision_tests_passed": True,
         "fresh_target_directory": True,
         "packaged_fixtures": len(fixtures),
         "fixtures_match_shared_source": True,

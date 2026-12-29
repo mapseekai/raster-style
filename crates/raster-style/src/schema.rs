@@ -6,7 +6,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 
 use crate::error::{Error, Result};
-use crate::json::{canonical_value, parse_strict};
+use crate::json::{canonical_value, normalize_value, parse_strict};
 use crate::schema_cache::SchemaCache;
 use crate::style::Style;
 
@@ -99,7 +99,7 @@ impl SchemaRegistry {
     /// Returns a JSON/budget error for invalid input, or `E_CONFIG` for an invalid
     /// schema identity, draft, resource, duplicate registration or poisoned cache.
     pub fn register(&mut self, schema: Value) -> Result<()> {
-        let schema = parse_strict(&canonical_value(&schema)?)?;
+        let schema = normalize_value(schema)?;
         let id = schema["$id"]
             .as_str()
             .filter(|id| schema_url(id))
@@ -272,7 +272,8 @@ pub(crate) fn has_extension(style: &Value, url: &str) -> bool {
 
 fn schema_url(url: &str) -> bool {
     (url.starts_with("https://") || url.starts_with("http://"))
-        && !url.chars().any(|c| c.is_whitespace() || c == '#')
+        // Match the core schema's ECMAScript whitespace class.
+        && !url.chars().any(|c| c == '#' || c == '\u{feff}' || (c != '\u{85}' && c.is_whitespace()))
         && url
             .split_once("://")
             .is_some_and(|(_, rest)| !rest.is_empty())
@@ -394,6 +395,31 @@ mod tests {
                 assert_eq!(result.unwrap(), case["expected"], "{}", case["name"]);
             }
         }
+    }
+
+    #[test]
+    fn invalid_identities_never_invoke_the_resolver() {
+        let mut registry = SchemaRegistry::new().unwrap();
+        for separator in [" ", "\u{a0}", "\u{feff}", "#"] {
+            let id = format!("https://example.test/a{separator}b");
+            assert_eq!(
+                registry.register(json!({"$id": id})).unwrap_err().code,
+                "E_CONFIG"
+            );
+            assert_eq!(
+                registry
+                    .resolve(&id, |_| panic!("invalid schema URL"))
+                    .unwrap_err()
+                    .code,
+                "E_CONFIG"
+            );
+        }
+        registry
+            .resolve("https://example.test/a\u{85}b", |id| Ok(json!({"$id": id})))
+            .unwrap();
+        registry
+            .resolve("https://example.test/a%C2%A0b", |id| Ok(json!({"$id": id})))
+            .unwrap();
     }
 
     #[test]

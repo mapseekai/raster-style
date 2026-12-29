@@ -120,3 +120,11 @@ fn parallel_roundtrip() {
         worker.join().unwrap();
     }
 }
+
+#[test]
+fn renderer_channel_error_path() {
+    let error = Style::from_json(r#"{"version":"3.0","renderer":{"type":"rgb","bidx":[4,3]}}"#)
+        .unwrap_err();
+    assert_eq!(error.code, "E_SEMANTIC");
+    assert_eq!(error.path, "renderer");
+}

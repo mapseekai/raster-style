@@ -31,7 +31,7 @@ func validateSemantics(style map[string]any) error {
 	if renderer["type"] == "rgb" {
 		expected = 3
 	}
-	require(channels == expected, "kind", "Renderer channel cardinality mismatch")
+	require(channels == expected, "renderer", "Renderer channel cardinality mismatch")
 	stretch := objectAt(style, "stretch")
 	for _, key := range []string{"rescale", "curves"} {
 		if values, exists := stretch[key]; exists {

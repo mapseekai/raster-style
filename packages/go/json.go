@@ -150,7 +150,39 @@ func parseJSONStrict(data []byte) (any, error) {
 	return value, nil
 }
 
+// Check assembled query fragments and normalized values against one budget.
+// Only JSON values count as nodes, with the document root at depth zero.
+func checkDocumentBudget(value any) error {
+	nodes := 0
+	var visit func(any, int) error
+	visit = func(value any, depth int) error {
+		nodes++
+		if depth > maxDepth || nodes > maxNodes {
+			return failure("E_LIMIT", "JSON complexity budget exceeded", "")
+		}
+		switch v := value.(type) {
+		case []any:
+			for _, child := range v {
+				if err := visit(child, depth+1); err != nil {
+					return err
+				}
+			}
+		case map[string]any:
+			for _, child := range v {
+				if err := visit(child, depth+1); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	}
+	return visit(value, 0)
+}
+
 func canonicalJSON(value any) ([]byte, error) {
+	if err := checkDocumentBudget(value); err != nil {
+		return nil, err
+	}
 	// The JCS dependency requires an object or array at the document root.
 	// A one-element envelope also supports scalar query values without
 	// introducing a second implementation of ECMAScript number formatting.

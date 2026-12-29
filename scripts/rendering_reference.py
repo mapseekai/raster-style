@@ -195,7 +195,12 @@ def mapped_color(renderer, x, context):
     if mode == "source":
         return mapped_color({"colormap": context["palette"]}, x, context)
     if mode == "exact":
-        return next((color(e["color"]) for e in mapping["entries"] if e["value"] == x), color(mapping.get("fallback_color", "#00000000")))
+        # JSON integers in the data domain share the SDKs' binary64 semantics.
+        value = float(x)
+        for entry in mapping["entries"]:
+            if float(entry["value"]) == value:
+                return color(entry["color"])
+        return color(mapping.get("fallback_color", "#00000000"))
     if mode == "discrete":
         breaks = mapping["breaks"]
         if not breaks[0] <= x <= breaks[-1]:
@@ -238,9 +243,15 @@ def encoded_pixel(style, rgba):
     return {"rgba": rgba8(rgba)}
 
 
+def valid_alpha(alpha):
+    # Missing source alpha defaults to 1 at the call site. The bounded
+    # comparison also excludes NaN, infinities and fully transparent samples.
+    return type(alpha) in (int, float) and 0 < alpha <= 1
+
+
 def pixel(style, values, context):
     alpha = context.get("alpha", 1)
-    if any(x is None for x in values) or alpha <= 0:
+    if any(x is None for x in values) or not valid_alpha(alpha):
         return encoded_pixel(style, [0, 0, 0, 0])
     renderer = style["renderer"]
     kind = renderer["type"]
@@ -319,7 +330,7 @@ def render_case(case):
             raise ValueError("Unknown reference resampling stage")
         if style.get("resampling", {}).get(stage, "nearest") != "bilinear":
             raise ValueError("Reference resampling supports only bilinear with supplied weights")
-        samples = [s for s in context["samples"] if s["value"] is not None and s.get("alpha", 1) > 0 and s["weight"] != 0]
+        samples = [s for s in context["samples"] if s["value"] is not None and valid_alpha(s.get("alpha", 1)) and s["weight"] != 0]
         weights = sum(s["weight"] for s in samples)
         coverage = sum(s["weight"] * s.get("alpha", 1) for s in samples)
         if weights == 0 or coverage == 0:
@@ -328,7 +339,7 @@ def render_case(case):
         alpha = clamp(coverage / weights)
         return {**pixel(style, [value], {"alpha": alpha}), "value": value, "alpha": alpha}
     if kind == "mosaic":
-        sources = [s for s in context["sources"] if all(v is not None for v in s["values"]) and s.get("alpha", 1) > 0]
+        sources = [s for s in context["sources"] if all(v is not None for v in s["values"]) and valid_alpha(s.get("alpha", 1))]
         if not sources:
             return {**encoded_pixel(style, [0, 0, 0, 0]), "values": None, "alpha": 0}
         method = style["raster:mosaic"]["pixel_selection"]

@@ -12,6 +12,7 @@ import {
   requireExtensionSupport,
   SchemaRegistry,
   TILE_SCHEMA_URL,
+  MOSAIC_SCHEMA_URL,
   encodeQuery,
   decodeQuery,
 } from '@mapseek/raster-style';
@@ -45,7 +46,30 @@ requireExtensionSupport(restored, [TILE_SCHEMA_URL]);
 | jsonToQuery / queryToJson                           | 原始 JSON 与 Query 转换，输出 JCS 文本                     |
 | new QueryCodec(options)                             | 复用 maxQueryBytes、maxParameters 配置，两者须为正整数     |
 
-SchemaRegistry 默认含官方资源。register(schema) 注册完整 JSON Schema 对象，返回注册表以便链式调用；已注册的 `$id` 不可覆盖。TypeScript 核心与官方字段的类型由 Schema 生成，第三方顶层字段可直接携带，不要求修改核心类型。
+SchemaRegistry 默认含官方资源。register(schema) 注册完整 JSON Schema 对象，返回注册表以便链式调用；已注册的 `$id` 不可覆盖。核心类型从 Schema 生成，`renderer.bidx`、`expression`、`language` 和 `index` 保留各自的输入类型。动态构造的 `number[]` 需要先确认非空，可将首个元素和其余项组成 `[number, ...number[]]` 赋给 `bidx`。通道数上限和输入方式的互斥关系仍需运行时校验。
+
+### 读取扩展字段
+
+第三方可以把 `raster:tile` 或 `raster:mosaic` 定义成字符串。通用 `RasterStyle` 把它们保留为 `unknown`。原先直接访问子属性的调用方，应在完整校验后检查官方版本和字段形状。下例接续上方的 `style`。
+
+```ts
+function isConfig(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+const tile = style['raster:tile'];
+if (
+  style.extensions?.includes(TILE_SCHEMA_URL) &&
+  isConfig(tile) &&
+  typeof tile.format === 'string'
+) {
+  console.log(tile.format);
+}
+const mosaic = style['raster:mosaic'];
+if (style.extensions?.includes(MOSAIC_SCHEMA_URL) && isConfig(mosaic)) {
+  console.log(Object.keys(mosaic));
+}
+```
 
 ## Go
 
@@ -73,7 +97,7 @@ if err != nil {
 }
 ```
 
-包级编解码接口：ParseJSON、EncodeQuery、DecodeQuery、JSONToQuery、QueryToJSON。自定义 Query 预算使用 NewCodec(Options)，零字段取默认值，负数报配置错误。
+包级编解码接口：ParseJSON、EncodeQuery、DecodeQuery、JSONToQuery、QueryToJSON。自定义 Query 预算使用 NewCodec(Options)，Options 的零字段取默认值，负数报配置错误。请用 `NewCodec` 构造实例，零值或 nil 的 Codec 返回 `E_CONFIG`。
 
 SchemaRegistry 提供 Register([]byte)、Resolve、ParseJSON、InspectJSON 和 ValidateJSON，支持并发使用。注册后用该注册表重新解析或校验既有配置，获得新的完整性结果；旧 Style 的报告是构造时快照，不会被后台改写。
 
@@ -149,7 +173,7 @@ URL 是版本标识，不是动态查找字段的规则。注册资源不可覆�
 
 核心分组继续使用专用短参数，扩展声明写入 extensions，所有非核心顶层字段写入 extension_fields 的单个 JCS 对象。新增扩展无需改核心绑定表；任意字段名均按完整名称往返。未知扩展中的颜色字符串、数组、标量和嵌套结构不会被猜测性转换。
 
-Query 按键排序，重复 bidx/rescale 保留顺序；空格为 %20，加号为 %2B。默认预算为 8192 字节、256 个参数，JSON 为 2 MiB、深度 64。详细词法见 [Q3 绑定](../spec/v3/Raster-Style-Query.md)。
+Query 按键排序，重复 bidx/rescale 保留顺序；空格为 %20，加号为 %2B。默认预算为 8192 字节、256 个参数，JSON 上限为 2 MiB、深度 64、300,000 个值节点。Q3 合并后和样式规范化后均按完整文档检查。详细词法见 [Q3 绑定](../spec/v3/Raster-Style-Query.md)。
 
 核心颜色及已声明官方 Tile.background 规范化为小写八位 RGBA。颜色操作补全 channels：映射前单输出默认 r、三输出默认 rgb，映射后默认 rgb；其他可选字段保留省略状态。expression 去除各输出两端的 ASCII 空白，内部内容保留。规范化后再次检查组合 Schema，避免规范化破坏扩展对核心字段施加的约束。
 
