@@ -159,10 +159,23 @@ func ValidateJSON(data []byte) error {
 }
 
 func (registry *SchemaRegistry) newStyle(value any) (*Style, error) {
-	if _, err := registry.check(value); err != nil {
+	if registry == nil || registry.core == nil {
+		return nil, failure("E_CONFIG", "Use NewSchemaRegistry to initialize schemas", "")
+	}
+	if err := validateSchemaInstance(registry.core, value, "Raster style does not match the core schema"); err != nil {
 		return nil, err
 	}
 	document := value.(map[string]any)
+	// Use the same immutable composition and completeness snapshot on both
+	// sides of normalization, even when another goroutine registers a schema.
+	schema, report, err := registry.composed(arrayAt(document, "extensions"))
+	if err != nil {
+		return nil, err
+	}
+	const mismatch = "Raster style does not match the composed schema"
+	if err := validateSchemaInstance(schema, document, mismatch); err != nil {
+		return nil, err
+	}
 	if err := normalizeProfile(document); err != nil {
 		return nil, err
 	}
@@ -170,8 +183,7 @@ func (registry *SchemaRegistry) newStyle(value any) (*Style, error) {
 		return nil, err
 	}
 	normalizeColors(document)
-	report, err := registry.check(document)
-	if err != nil {
+	if err := validateSchemaInstance(schema, document, mismatch); err != nil {
 		return nil, err
 	}
 	canonical, err := canonicalJSON(document)
@@ -179,23 +191,6 @@ func (registry *SchemaRegistry) newStyle(value any) (*Style, error) {
 		return nil, err
 	}
 	return &Style{document: document, canonical: canonical, validation: report}, nil
-}
-
-func (registry *SchemaRegistry) check(value any) (ValidationReport, error) {
-	if registry == nil || registry.core == nil {
-		return ValidationReport{}, failure("E_CONFIG", "Use NewSchemaRegistry to initialize schemas", "")
-	}
-	if err := validateSchemaInstance(registry.core, value, "Raster style does not match the core schema"); err != nil {
-		return ValidationReport{}, err
-	}
-	schema, report, err := registry.composed(arrayAt(value.(map[string]any), "extensions"))
-	if err != nil {
-		return report, err
-	}
-	if err := validateSchemaInstance(schema, value, "Raster style does not match the composed schema"); err != nil {
-		return report, err
-	}
-	return report, nil
 }
 
 type offlineSchemaLoader struct{ missing string }

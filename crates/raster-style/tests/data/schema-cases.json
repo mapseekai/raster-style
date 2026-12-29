@@ -2046,6 +2046,42 @@
           "pattern": "^(?<pair>a)\\k<pair>$"
         }
       }
+    },
+    "object-equality": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "$id": "https://example.test/object-equality/v1.0.0/schema.json",
+      "type": "object",
+      "properties": {
+        "rows": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "object"
+          }
+        },
+        "literal": {
+          "const": {
+            "nested": [
+              1,
+              {
+                "valueOf": "data",
+                "__proto__": true
+              }
+            ]
+          }
+        },
+        "choice": {
+          "enum": [
+            {
+              "a": 1,
+              "b": [
+                2
+              ]
+            },
+            null
+          ]
+        }
+      }
     }
   },
   "cases": [
@@ -6330,6 +6366,186 @@
           "https://example.test/review-named/v1.0.0/schema.json"
         ],
         "vendor:token": "ab"
+      },
+      "code": "E_SCHEMA"
+    },
+    {
+      "name": "object-equality-distinct",
+      "op": "validate",
+      "schemas": [
+        "object-equality"
+      ],
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://example.test/object-equality/v1.0.0/schema.json"
+        ],
+        "rows": [
+          {
+            "i": 1
+          },
+          {
+            "i": 2
+          }
+        ]
+      },
+      "expected": {
+        "complete": true,
+        "unresolvedSchemas": []
+      }
+    },
+    {
+      "name": "object-equality-duplicate",
+      "op": "validate",
+      "schemas": [
+        "object-equality"
+      ],
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://example.test/object-equality/v1.0.0/schema.json"
+        ],
+        "rows": [
+          {
+            "a": 1,
+            "b": {
+              "x": 2
+            }
+          },
+          {
+            "b": {
+              "x": 2
+            },
+            "a": 1
+          }
+        ]
+      },
+      "code": "E_SCHEMA"
+    },
+    {
+      "name": "object-equality-const-match",
+      "op": "validate",
+      "schemas": [
+        "object-equality"
+      ],
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://example.test/object-equality/v1.0.0/schema.json"
+        ],
+        "literal": {
+          "nested": [
+            1,
+            {
+              "__proto__": true,
+              "valueOf": "data"
+            }
+          ]
+        }
+      },
+      "expected": {
+        "complete": true,
+        "unresolvedSchemas": []
+      }
+    },
+    {
+      "name": "object-equality-const-mismatch",
+      "op": "validate",
+      "schemas": [
+        "object-equality"
+      ],
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://example.test/object-equality/v1.0.0/schema.json"
+        ],
+        "literal": {
+          "nested": [
+            1,
+            {
+              "valueOf": "data"
+            }
+          ]
+        }
+      },
+      "code": "E_SCHEMA"
+    },
+    {
+      "name": "object-equality-enum-match",
+      "op": "validate",
+      "schemas": [
+        "object-equality"
+      ],
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://example.test/object-equality/v1.0.0/schema.json"
+        ],
+        "choice": {
+          "b": [
+            2
+          ],
+          "a": 1
+        }
+      },
+      "expected": {
+        "complete": true,
+        "unresolvedSchemas": []
+      }
+    },
+    {
+      "name": "object-equality-enum-mismatch",
+      "op": "validate",
+      "schemas": [
+        "object-equality"
+      ],
+      "style": {
+        "version": "3.0",
+        "renderer": {
+          "type": "gray",
+          "bidx": [
+            1
+          ]
+        },
+        "extensions": [
+          "https://example.test/object-equality/v1.0.0/schema.json"
+        ],
+        "choice": {
+          "b": [
+            3
+          ],
+          "a": 1
+        }
       },
       "code": "E_SCHEMA"
     }

@@ -29,6 +29,7 @@ def main() -> None:
         (["cargo", "fmt", "--all", "--", "--check"], ROOT),
         (["cargo", "clippy", "--all-targets", "--locked", "--", "-D", "warnings"], ROOT),
         (["cargo", "test", "--all-targets", "--locked"], ROOT),
+        (["cargo", "test", "--all-targets", "--locked", "--features", "serde_json/arbitrary_precision"], ROOT),
         (["cargo", "test", "--doc", "--locked"], ROOT),
         (["go", "build", "-o", str(ROOT / ".build/go-conformance"), "./cmd/conformance"], GO),
         (["cargo", "build", "--locked", "--bin", "conformance"], ROOT),

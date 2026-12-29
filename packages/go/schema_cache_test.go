@@ -6,6 +6,7 @@ import (
 	"slices"
 	"sync"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -178,4 +179,61 @@ func TestSchemaCompilationWaitReleasesRegistryLock(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("one in-flight compilation blocked an unrelated cached combination")
 	}
+}
+
+func TestValidationUsesOneRegistryGeneration(t *testing.T) {
+	registry, _ := cacheRegistry(t, 0)
+	const url = "https://example.test/normalized-color/v1.0.0/schema.json"
+	doc := []byte(`{"version":"3.0","renderer":{"type":"single_color","bidx":[1],"color":"#ABCDEF"},"extensions":["` + url + `"]}`)
+	schema := []byte(`{"$id":"` + url + `","properties":{"renderer":{"properties":{"color":{"const":"#abcdefff"}}}}}`)
+	assertCode(t, registry.ValidateJSON(doc), "E_SCHEMA_UNRESOLVED")
+	old, _, err := registry.composed([]any{url})
+	if err != nil {
+		t.Fatal(err)
+	}
+	registry.cache.reset()
+	// Hold an old compilation until the new resource has been registered.
+	// Its validator may validate both representations, never just the first.
+	synctest.Test(t, func(t *testing.T) {
+		flight := &schemaCompilation{done: make(chan struct{}), schema: old}
+		registry.cache.flights["[[],false]"] = flight
+		result := make(chan error, 1)
+		go func() { result <- registry.ValidateJSON(doc) }()
+		synctest.Wait()
+		if len(result) != 0 {
+			t.Fatal("request did not wait for the in-flight validator")
+		}
+		err := registry.Register(schema)
+		close(flight.done)
+		if err != nil {
+			t.Fatal(err)
+		}
+		assertCode(t, <-result, "E_SCHEMA_UNRESOLVED")
+	})
+	assertCode(t, registry.ValidateJSON(doc), "E_SCHEMA")
+}
+
+func TestSchemaCompilationCanRetryAfterMissingReference(t *testing.T) {
+	registry, _ := cacheRegistry(t, 0)
+	fixtures := loadSchemaFixtures(t)
+	if err := registry.Register(fixtures.Resources["reference"]); err != nil {
+		t.Fatal(err)
+	}
+	for _, fixture := range fixtures.Cases {
+		if fixture.Name != "offline-missing-ref" {
+			continue
+		}
+		assertCode(t, registry.ValidateJSON(fixture.Style), "E_SCHEMA_UNRESOLVED")
+		if len(registry.cache.entries) != 0 || len(registry.cache.flights) != 0 {
+			t.Fatal("failed compilation retained a cached or in-flight validator")
+		}
+		if err := registry.Register(fixtures.Resources["parts"]); err != nil {
+			t.Fatal(err)
+		}
+		if err := registry.ValidateJSON(fixture.Style); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	t.Fatal("missing offline reference fixture")
 }
