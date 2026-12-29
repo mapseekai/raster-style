@@ -24,7 +24,7 @@ export function validateSemantics(style: JsonObject): void {
   const type = renderer.type;
   requireCondition(
     channels === (type === 'rgb' ? 3 : 1),
-    'kind',
+    'renderer',
     'Renderer channel cardinality mismatch',
   );
   const stretch = objectAt(style, 'stretch');

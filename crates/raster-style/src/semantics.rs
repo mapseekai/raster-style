@@ -36,7 +36,7 @@ pub(crate) fn validate_semantics(style: &Value) -> Result<()> {
     let renderer_type = renderer["type"].as_str().unwrap_or_default();
     require(
         channels == if renderer_type == "rgb" { 3 } else { 1 },
-        "kind",
+        "renderer",
         "Renderer channel cardinality mismatch",
     )?;
     let stretch = &style["stretch"];

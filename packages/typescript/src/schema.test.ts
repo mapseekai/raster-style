@@ -111,3 +111,21 @@ function compositionCalls(calls: readonly { arguments: readonly unknown[] }[]): 
     );
   }).length;
 }
+
+test('invalid identities never invoke the resolver', async () => {
+  const registry = new SchemaRegistry();
+  let calls = 0;
+  const resolve = (id: string) => {
+    calls++;
+    return { $id: id };
+  };
+  for (const part of [' ', '\u00a0', '\ufeff', '#']) {
+    const id = 'https://example.test/a' + part + 'b';
+    assert.throws(() => registry.register({ $id: id }), { code: 'E_CONFIG' });
+    await assert.rejects(registry.resolve(id, resolve), { code: 'E_CONFIG' });
+  }
+  assert.equal(calls, 0);
+  await registry.resolve('https://example.test/a\u0085b', resolve);
+  await registry.resolve('https://example.test/a%C2%A0b', resolve);
+  assert.equal(calls, 2);
+});

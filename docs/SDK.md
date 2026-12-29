@@ -97,7 +97,7 @@ if err != nil {
 }
 ```
 
-包级编解码接口：ParseJSON、EncodeQuery、DecodeQuery、JSONToQuery、QueryToJSON。自定义 Query 预算使用 NewCodec(Options)，零字段取默认值，负数报配置错误。
+包级编解码接口：ParseJSON、EncodeQuery、DecodeQuery、JSONToQuery、QueryToJSON。自定义 Query 预算使用 NewCodec(Options)，Options 的零字段取默认值，负数报配置错误。请用 `NewCodec` 构造实例，零值或 nil 的 Codec 返回 `E_CONFIG`。
 
 SchemaRegistry 提供 Register([]byte)、Resolve、ParseJSON、InspectJSON 和 ValidateJSON，支持并发使用。注册后用该注册表重新解析或校验既有配置，获得新的完整性结果；旧 Style 的报告是构造时快照，不会被后台改写。
 

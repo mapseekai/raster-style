@@ -2,9 +2,10 @@ package rasterstyle
 
 import (
 	"fmt"
-	"regexp"
 	"slices"
+	"strings"
 	"sync"
+	"unicode"
 
 	"github.com/mapseekai/raster-style/packages/go/internal/assets"
 	"github.com/santhosh-tekuri/jsonschema/v6"
@@ -57,7 +58,14 @@ func NewSchemaRegistry() (*SchemaRegistry, error) {
 	return registry, nil
 }
 
-var schemaURLPattern = regexp.MustCompile(`^https?://[^\s#]+$`)
+func validSchemaURL(id string) bool {
+	scheme, rest, ok := strings.Cut(id, "://")
+	return ok && (scheme == "https" || scheme == "http") && rest != "" &&
+		!strings.ContainsFunc(rest, func(r rune) bool {
+			// Match the core Schema's ECMAScript whitespace class.
+			return r == '#' || r == '\ufeff' || (r != '\u0085' && unicode.IsSpace(r))
+		})
+}
 
 // Register adds a draft 2020-12 schema resource. Dependencies may be registered separately.
 // It owns a parsed copy, rejects duplicate identities and leaves existing Style reports unchanged.
@@ -72,7 +80,7 @@ func (registry *SchemaRegistry) Register(data []byte) error {
 		return failure("E_CONFIG", "A schema resource must be an object", "")
 	}
 	id, ok := schema["$id"].(string)
-	if !ok || !schemaURLPattern.MatchString(id) {
+	if !ok || !validSchemaURL(id) {
 		return failure("E_CONFIG", "Schema $id must be an absolute HTTP(S) URL without a fragment", "")
 	}
 	if draft, found := schema["$schema"]; found && draft != schemaDraft {
@@ -97,7 +105,7 @@ func (registry *SchemaRegistry) Register(data []byte) error {
 // Resolve is explicit: the caller controls networking, allowlists, timeouts and byte budgets.
 // It invokes resolver once, propagates its error and requires the returned $id to equal url.
 func (registry *SchemaRegistry) Resolve(url string, resolver func(string) ([]byte, error)) error {
-	if !schemaURLPattern.MatchString(url) {
+	if !validSchemaURL(url) {
 		return failure("E_CONFIG", "Invalid schema URL", url)
 	}
 	data, err := resolver(url)

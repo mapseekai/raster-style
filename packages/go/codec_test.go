@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -182,4 +183,55 @@ func FuzzDecodeQuery(f *testing.F) {
 			t.Fatalf("round trip failed: %v", err)
 		}
 	})
+}
+
+func TestUninitializedCodec(t *testing.T) {
+	// Each subtest starts a fresh process, independent of other tests' sync.Once.
+	phase := os.Getenv("RASTER_STYLE_CODEC_TEST_PHASE")
+	if phase == "" {
+		for _, name := range []string{"cold", "warm"} {
+			t.Run(name, func(t *testing.T) {
+				cmd := exec.Command(os.Args[0], "-test.run=^TestUninitializedCodec$")
+				cmd.Env = append(os.Environ(), "RASTER_STYLE_CODEC_TEST_PHASE="+name)
+				if output, err := cmd.CombinedOutput(); err != nil {
+					t.Fatalf("%v: %s", err, output)
+				}
+			})
+		}
+		return
+	}
+	data := []byte(`{"version":"3.0","renderer":{"type":"gray","bidx":[1]}}`)
+	style, err := ParseJSON(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const query = "bidx=1&type=gray&version=3.0"
+	if phase == "warm" {
+		normal, err := NewCodec(Options{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, err := normal.EncodeQuery(style); err != nil || got != query {
+			t.Fatalf("constructed codec: %q, %v", got, err)
+		}
+	}
+	for _, codec := range []*Codec{new(Codec), nil} {
+		_, err = codec.EncodeQuery(style)
+		assertCode(t, err, "E_CONFIG")
+		_, err = codec.DecodeQuery(query)
+		assertCode(t, err, "E_CONFIG")
+		_, err = codec.JSONToQuery(data)
+		assertCode(t, err, "E_CONFIG")
+		_, err = codec.QueryToJSON(query)
+		assertCode(t, err, "E_CONFIG")
+	}
+}
+
+func TestRendererChannelErrorPath(t *testing.T) {
+	_, err := ParseJSON([]byte(`{"version":"3.0","renderer":{"type":"rgb","bidx":[4,3]}}`))
+	assertCode(t, err, "E_SEMANTIC")
+	var problem *Error
+	if !errors.As(err, &problem) || problem.Path != "renderer" {
+		t.Fatalf("unexpected error path: %v", err)
+	}
 }

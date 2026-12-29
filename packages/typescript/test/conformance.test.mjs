@@ -125,3 +125,10 @@ test('canonical arrays require own enumerable data properties and never read get
   assert.equal(reads, 0);
   assert.equal(canonicalJson([1, { z: false, a: null }]), '[1,{"a":null,"z":false}]');
 });
+
+test('channel count errors point to the renderer', () => {
+  assert.throws(() => normalizeStyle({ version: '3.0', renderer: { type: 'rgb', bidx: [4, 3] } }), {
+    code: 'E_SEMANTIC',
+    path: 'renderer',
+  });
+});

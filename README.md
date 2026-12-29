@@ -113,7 +113,7 @@ bidx=1&type=gray&version=3.0
 
 校验报告提供完整性状态与待解析 Schema 列表。执行能力检查使用渲染端声明的精确扩展 URL 集合，为配置校验与执行端版本匹配提供接口。
 
-Go 的 Fiber v3 集成支持原始查询串解析、JSON 输入、请求中间件和上下文取值。可运行示例见 [Fiber 示例](packages/go/examples/fiber/main.go)。
+Go 的 Fiber v3 集成从原始查询串读取 Q3。`Decoder.Parse(c)` 返回样式，`Decoder.JSON(c)` 输出规范 JSON 字节。中间件解析的样式可从上下文取出。若请求体是原始 JSON，请显式调用 `rasterstyle.ParseJSON(c.Body())`。可运行示例见 [Fiber 示例](packages/go/examples/fiber/main.go)。
 
 完整调用示例和接口说明见 [SDK 文档](docs/SDK.md)，各语言入口为 [TypeScript](packages/typescript/README.md)、[Go](packages/go/README.md) 和 [Rust](crates/raster-style/README.md)。
 
