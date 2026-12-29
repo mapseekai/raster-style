@@ -9,9 +9,16 @@ use crate::json::{canonical_value, parse_strict};
 use crate::schema::default_schemas;
 use crate::style::Style;
 
+/// Query transport budgets used by [`Codec`].
+///
+/// Both limits must be positive; [`Codec::new`] rejects zero with `E_CONFIG`.
+/// These options do not change the fixed JSON budgets: 2 MiB, depth 64 and
+/// 300,000 value nodes.
 #[derive(Debug, Clone, Copy)]
 pub struct Options {
+    /// Maximum query bytes, excluding an optional leading `?`. Defaults to 8192.
     pub max_query_bytes: usize,
+    /// Maximum query parameters, including repeated keys. Defaults to 256.
     pub max_parameters: usize,
 }
 impl Default for Options {
@@ -23,6 +30,11 @@ impl Default for Options {
     }
 }
 
+/// Reusable Q3 encoder and decoder with configurable query budgets.
+///
+/// Decoding uses embedded offline schemas and preserves unknown extensions as
+/// incomplete. Conversion does not execute extensions or establish executor
+/// support; use [`Style::require_extension_support`] before execution.
 #[derive(Debug, Clone, Default)]
 pub struct Codec {
     options: Options,
@@ -206,6 +218,10 @@ fn set_path(value: &mut Value, path: &str, item: Value) {
 }
 
 impl Codec {
+    /// Create a codec with the given query budgets and initialize embedded resources.
+    ///
+    /// # Errors
+    /// Returns `E_CONFIG` for a zero budget or an invalid embedded resource.
     pub fn new(options: Options) -> Result<Self> {
         if options.max_query_bytes == 0 || options.max_parameters == 0 {
             return Err(Error::new("E_CONFIG", "Budgets must be positive"));
@@ -215,6 +231,12 @@ impl Codec {
         Ok(Self { options })
     }
 
+    /// Encode a normalized style as canonical Q3 without a leading `?`.
+    /// Extension declarations and fields are preserved regardless of executor support.
+    ///
+    /// # Errors
+    /// Returns `E_LIMIT` when a query or JSON budget is exceeded, `E_JSON` on
+    /// serialization failure, or `E_CONFIG` if embedded resources cannot be used.
     pub fn encode_query(&self, style: &Style) -> Result<String> {
         let mut pairs = Vec::new();
         let core = default_schemas()?;
@@ -267,6 +289,12 @@ impl Codec {
         Ok(query)
     }
 
+    /// Decode Q3 into a normalized style, accepting an optional leading `?`.
+    /// Unknown extension declarations are preserved with incomplete validation.
+    ///
+    /// # Errors
+    /// Returns query syntax, unknown/duplicate parameter, JSON, budget, schema or
+    /// static-semantic errors. Embedded resource failures return `E_CONFIG`.
     pub fn decode_query(&self, query: &str) -> Result<Style> {
         let raw = query.strip_prefix('?').unwrap_or(query);
         if raw.len() > self.options.max_query_bytes {
@@ -342,23 +370,49 @@ impl Codec {
         Style::from_validated_value(document)
     }
 
+    /// Parse a JSON style and encode it as canonical Q3 using this codec's budgets.
+    ///
+    /// # Errors
+    /// Returns the parsing and validation errors of [`Style::from_json`] or the
+    /// encoding errors of [`Self::encode_query`].
     pub fn json_to_query(&self, json: &str) -> Result<String> {
         self.encode_query(&Style::from_json(json)?)
     }
+    /// Decode Q3 and serialize the normalized style as RFC 8785 canonical JSON.
+    ///
+    /// # Errors
+    /// Returns the decoding errors of [`Self::decode_query`] or the serialization
+    /// and budget errors of [`Style::to_json`].
     pub fn query_to_json(&self, query: &str) -> Result<String> {
         self.decode_query(query)?.to_json()
     }
 }
 
+/// Encode a normalized style as canonical Q3 using [`Options::default`].
+///
+/// # Errors
+/// Returns the errors documented on [`Codec::encode_query`].
 pub fn encode_query(style: &Style) -> Result<String> {
     Codec::default().encode_query(style)
 }
+/// Decode Q3 into a normalized style using [`Options::default`].
+///
+/// # Errors
+/// Returns the errors documented on [`Codec::decode_query`].
 pub fn decode_query(query: &str) -> Result<Style> {
     Codec::default().decode_query(query)
 }
+/// Convert a JSON style to canonical Q3 using [`Options::default`].
+///
+/// # Errors
+/// Returns the errors documented on [`Codec::json_to_query`].
 pub fn json_to_query(json: &str) -> Result<String> {
     Codec::default().json_to_query(json)
 }
+/// Convert Q3 to canonical JSON using [`Options::default`].
+///
+/// # Errors
+/// Returns the errors documented on [`Codec::query_to_json`].
 pub fn query_to_json(query: &str) -> Result<String> {
     Codec::default().query_to_json(query)
 }

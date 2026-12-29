@@ -124,6 +124,8 @@ SchemaRegistry 提供 new、register(Value)、resolve、parse_json、inspect_jso
 
 Style 支持 Clone、Serialize、Deserialize。as_value() 只读访问，into_value() 转移文档所有权。签名或字节比较使用 to_json() 的 JCS 文本；普通序列化使用 serde_json。Style::from_json 保留原始重复键检测；from_value 检查已解析值。
 
+Q3 合并及规范化后的完整文档均受 JSON 字节、深度和节点预算限制。程序化 `Value` 在序列化前检查复杂度。即使下游启用 `serde_json` 的 `arbitrary_precision` 特性，数值仍按有限 binary64 处理。通用 `Deserialize` 无法获知原始空白占用的字节数。要执行 2 MiB 的原始输入限制，请使用 `Style::from_json` 或限制请求体大小。
+
 ## 第三方扩展：字段由 Schema 定义
 
 下列 Schema 的 URL 路径与业务字段完全不同，同时定义两个字段，其中一个没有命名空间前缀。
