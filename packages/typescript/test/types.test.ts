@@ -64,3 +64,35 @@ const rejectedVersion: RasterStyle = {
   renderer: { type: 'gray', bidx: [1] },
 };
 void [extended, official, rejectedVersion];
+
+const thirdParty: RasterStyle = {
+  ...extended,
+  'raster:tile': 'opaque',
+  'raster:mosaic': 'opaque',
+};
+
+// @ts-expect-error Field spelling alone cannot establish a Tile object.
+const tileObject: object = thirdParty['raster:tile'];
+// @ts-expect-error A third-party mosaic field is also unknown until narrowed.
+const mosaicObject: object = thirdParty['raster:mosaic'];
+const band: number | undefined = extended.renderer.bidx?.[0];
+const expression: string | undefined = extended.renderer.expression;
+const language: 'raster-expr/1' | undefined = extended.renderer.language;
+const indexName: string | undefined = extended.renderer.index?.name;
+// @ts-expect-error Band indices must be numbers.
+const badBands: RasterStyle['renderer'] = { type: 'gray', bidx: ['1'] };
+// @ts-expect-error Expressions must be text.
+const badExpression: RasterStyle['renderer'] = { type: 'gray', expression: 1 };
+// @ts-expect-error A gray renderer does not take a single-color property.
+const badGray: RasterStyle['renderer'] = { type: 'gray', bidx: [1], color: '#123456' };
+void [
+  tileObject,
+  mosaicObject,
+  band,
+  expression,
+  language,
+  indexName,
+  badBands,
+  badExpression,
+  badGray,
+];

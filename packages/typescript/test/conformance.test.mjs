@@ -103,3 +103,25 @@ test('JSON byte budget applies before parsing', () => {
     (error) => error.code === 'E_LIMIT',
   );
 });
+
+test('canonical arrays require own enumerable data properties and never read getters', () => {
+  let reads = 0;
+  const accessor = Object.defineProperty([], '0', {
+    enumerable: true,
+    get() {
+      reads++;
+      return 1;
+    },
+  });
+  for (const array of [
+    accessor,
+    Array(1),
+    Object.assign([1], { extra: 2 }),
+    Object.assign([1], { [Symbol()]: true }),
+    Object.assign(Array(1), { extra: 2 }),
+  ]) {
+    assert.throws(() => canonicalJson(array), { code: 'E_JSON' });
+  }
+  assert.equal(reads, 0);
+  assert.equal(canonicalJson([1, { z: false, a: null }]), '[1,{"a":null,"z":false}]');
+});

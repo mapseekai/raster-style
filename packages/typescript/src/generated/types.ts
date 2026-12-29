@@ -1,4 +1,4 @@
-/** Generated from Raster Style v3 and official extension JSON Schemas. Run pnpm generate; do not edit. */
+/** Generated from the Raster Style v3 core JSON Schema. Run pnpm generate; do not edit. */
 
 export type Continuous =
   | {
@@ -138,7 +138,66 @@ export type Statistics =
 export interface RasterStyle {
   version: '3.0';
   renderer: {
-    [k: string]: unknown;
+    /**
+     * @minItems 1
+     * @maxItems 3
+     */
+    bidx?: [number, ...number[]];
+    expression?: string;
+    language?: 'raster-expr/1';
+    index?:
+      | {
+          name: 'ndvi';
+          bindings: {
+            red: number;
+            nir: number;
+          };
+        }
+      | {
+          name: 'ndwi_mcfeeters';
+          bindings: {
+            green: number;
+            nir: number;
+          };
+        }
+      | {
+          name: 'ndmi';
+          bindings: {
+            nir: number;
+            swir: number;
+          };
+        }
+      | {
+          name: 'ndbi';
+          bindings: {
+            nir: number;
+            swir: number;
+          };
+        }
+      | {
+          name: 'evi';
+          bindings: {
+            red: number;
+            nir: number;
+            blue: number;
+          };
+          parameters?: {
+            g?: number;
+            c1?: number;
+            c2?: number;
+            l?: number;
+          };
+        }
+      | {
+          name: 'savi';
+          bindings: {
+            red: number;
+            nir: number;
+          };
+          parameters?: {
+            l?: number;
+          };
+        };
   } & (
     | {
         color?: never;
@@ -319,12 +378,6 @@ export interface RasterStyle {
    * @maxItems 64
    */
   extensions?: string[];
-  'raster:mosaic'?: {
-    [k: string]: unknown;
-  };
-  'raster:tile'?: {
-    [k: string]: unknown;
-  };
   [k: string]: unknown;
 }
 export interface Ramp {

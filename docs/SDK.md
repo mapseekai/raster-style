@@ -12,6 +12,7 @@ import {
   requireExtensionSupport,
   SchemaRegistry,
   TILE_SCHEMA_URL,
+  MOSAIC_SCHEMA_URL,
   encodeQuery,
   decodeQuery,
 } from '@mapseek/raster-style';
@@ -45,7 +46,30 @@ requireExtensionSupport(restored, [TILE_SCHEMA_URL]);
 | jsonToQuery / queryToJson                           | 原始 JSON 与 Query 转换，输出 JCS 文本                     |
 | new QueryCodec(options)                             | 复用 maxQueryBytes、maxParameters 配置，两者须为正整数     |
 
-SchemaRegistry 默认含官方资源。register(schema) 注册完整 JSON Schema 对象，返回注册表以便链式调用；已注册的 `$id` 不可覆盖。TypeScript 核心与官方字段的类型由 Schema 生成，第三方顶层字段可直接携带，不要求修改核心类型。
+SchemaRegistry 默认含官方资源。register(schema) 注册完整 JSON Schema 对象，返回注册表以便链式调用；已注册的 `$id` 不可覆盖。核心类型从 Schema 生成，`renderer.bidx`、`expression`、`language` 和 `index` 保留各自的输入类型。动态构造的 `number[]` 需要先确认非空，可将首个元素和其余项组成 `[number, ...number[]]` 赋给 `bidx`。通道数上限和输入方式的互斥关系仍需运行时校验。
+
+### 读取扩展字段
+
+第三方可以把 `raster:tile` 或 `raster:mosaic` 定义成字符串。通用 `RasterStyle` 把它们保留为 `unknown`。原先直接访问子属性的调用方，应在完整校验后检查官方版本和字段形状。下例接续上方的 `style`。
+
+```ts
+function isConfig(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+const tile = style['raster:tile'];
+if (
+  style.extensions?.includes(TILE_SCHEMA_URL) &&
+  isConfig(tile) &&
+  typeof tile.format === 'string'
+) {
+  console.log(tile.format);
+}
+const mosaic = style['raster:mosaic'];
+if (style.extensions?.includes(MOSAIC_SCHEMA_URL) && isConfig(mosaic)) {
+  console.log(Object.keys(mosaic));
+}
+```
 
 ## Go
 

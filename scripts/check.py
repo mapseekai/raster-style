@@ -19,6 +19,7 @@ def main() -> None:
         (["pnpm", "check:generated"], ROOT),
         (["pnpm", "format:check"], ROOT),
         (["pnpm", "test"], ROOT),
+        ([sys.executable, "scripts/check_npm_package.py"], ROOT),
         (["pnpm", "build:site"], ROOT),
         (["node", "--test", "scripts/schema-download.test.mjs"], ROOT),
         ([sys.executable, "scripts/rendering_reference.py"], ROOT),

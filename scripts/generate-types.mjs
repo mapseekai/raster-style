@@ -14,25 +14,27 @@ const schema = JSON.parse(
   },
 );
 schema.title = 'RasterStyle';
-// SDK conveniences are derived from official extension schemas, not copied into the core schema.
-for (const name of ['mosaic', 'tile']) {
-  const extension = JSON.parse(
-    await readFile(
-      new URL(`../extensions/raster/${name}/v1.0.0/schema.json`, import.meta.url),
-      'utf8',
-    ),
-  );
-  for (const [field, definition] of Object.entries(extension.properties))
-    if (!(field in schema.properties)) schema.properties[field] = definition;
-}
-// Third-party top-level fields are preserved; core/nested properties retain strict types.
+// The generator drops sibling properties next to allOf. Keep the common
+// channel inputs in an explicit intersection with the renderer variants.
+const renderer = schema.properties.renderer;
+const variants = renderer.allOf.find((rule) => rule.oneOf?.every((item) => item.properties?.type));
+const inputs = Object.fromEntries(
+  Object.entries(renderer.properties).filter(([key]) =>
+    variants.oneOf.every((item) => !Object.hasOwn(item.properties, key)),
+  ),
+);
+schema.properties.renderer = {
+  allOf: [{ type: 'object', properties: inputs, additionalProperties: false }, variants],
+};
+// Exact declared schema identities determine extension types. A third-party
+// schema may use the same top-level names as an official extension.
 schema.additionalProperties = true;
 delete schema.if;
 delete schema.else;
 delete schema.not;
 const output = await compile(schema, 'RasterStyle', {
   bannerComment:
-    '/** Generated from Raster Style v3 and official extension JSON Schemas. Run pnpm generate; do not edit. */',
+    '/** Generated from the Raster Style v3 core JSON Schema. Run pnpm generate; do not edit. */',
   maxItems: -1,
   additionalProperties: false,
   style: { singleQuote: true, printWidth: 100 },
