@@ -177,13 +177,20 @@ jobs:
             package="./$file"
           else
             package="@mapseek/raster-style@$VERSION"
-            for delay in 1 2 4 8 16 32; do
-              if npm pack "$package" --prefer-online --ignore-scripts --silent; then break; fi
-              sleep "$delay"
+            # npm can acknowledge a publish before latest and the tarball reach the registry.
+            max_attempts=41
+            for ((attempt = 1; attempt <= max_attempts; attempt++)); do
+              if [[ "$PUBLISHED" == true || "$(npm view @mapseek/raster-style dist-tags.latest --prefer-online)" == "$VERSION" ]] &&
+                npm pack "$package" --prefer-online --ignore-scripts --silent; then
+                break
+              fi
+              if (( attempt == max_attempts )); then
+                echo "::error::npm did not serve $package with the expected dist-tag after $attempt attempts"
+                exit 1
+              fi
+              echo "Waiting for npm to serve $package (attempt $attempt/$max_attempts)"
+              sleep 15
             done
-            if [[ "$PUBLISHED" == false ]]; then
-              test "$(npm view @mapseek/raster-style dist-tags.latest --prefer-online)" = "$VERSION"
-            fi
           fi
           echo "$SHA256  $file" | sha256sum --check -
           npm install "$package" --prefer-online --save-exact --ignore-scripts --no-fund --no-audit
