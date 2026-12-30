@@ -60,9 +60,9 @@ Schema 站点随 `main` 的 CI 成功结果构建和部署。发布验收同时�
 
 ## npm 自动发布
 
-首次启用时，在 GitHub 的 `npm` 环境只允许分支 `main` 和标签 `v*.*.*` 部署。在 npm 的 `@mapseek/raster-style` 包设置中添加 [GitHub Actions 可信发布者](https://docs.npmjs.com/trusted-publishers/)，填写所有者 `mapseekai`、仓库 `raster-style`、工作流文件 `publish-npm.yml` 和环境 `npm`，仅授权发布。工作流通过 OIDC 获取短期身份，无需保存 npm 令牌。
+首次启用时，在 GitHub 的 `npm` 环境只允许分支 `main` 和标签 `v*.*.*` 部署。在 npm 的 `@mapseek/raster-style` 包设置中添加 [GitHub Actions 可信发布者](https://docs.npmjs.com/trusted-publishers/)，填写所有者 `mapseekai`、仓库 `raster-style`、工作流文件 `publish.yml` 和环境 `npm`，工作流仅需勾选 `npm publish` 权限。工作流通过 OIDC 获取短期身份，无需保存 npm 令牌。
 
-发布正式的 `vX.Y.Z` GitHub Release 后，[Publish npm](https://github.com/mapseekai/raster-style/actions/workflows/publish-npm.yml) 会核对标签提交的 `main` CI，测试并打包该提交的 TypeScript SDK。若提供 npm 附件，请在发布草稿前上传唯一的 `.tgz`，工作流会比对文件名和 SHA-256。仅发布任务拥有 OIDC 权限。新版本必须高于当前 `latest`。同版本同内容会跳过上传并重新验收，内容不同则停止。
+发布正式的 `vX.Y.Z` GitHub Release 后，[Publish npm](https://github.com/mapseekai/raster-style/actions/workflows/publish.yml) 会核对标签提交的 `main` CI，测试并打包该提交的 TypeScript SDK。若提供 npm 附件，请在发布草稿前上传唯一的 `.tgz`，工作流会比对文件名和 SHA-256。仅发布任务拥有 OIDC 权限。新版本必须高于当前 `latest`。同版本同内容会跳过上传并重新验收，内容不同则停止。
 
 补发已有 Release 时，在 Actions → Publish npm → Run workflow 选择 `main`，填写完整标签（例如 `v0.5.0`）。默认演练只安装本次构建的包并验证 Q3 往返。确认演练成功后，取消勾选演练再运行。正式发布后，工作流会从 npm 下载精确版本，核对 SHA-256 并在空目录安装和验证 Q3 往返。
 
