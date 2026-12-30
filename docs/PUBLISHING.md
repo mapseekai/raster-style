@@ -52,11 +52,19 @@ SDK 0.5.0 对应核心协议 3.0 与 Q3 绑定，三个语言包使用一致的 
 | Go         | Go 模块代理 | `github.com/mapseekai/raster-style/packages/go@v0.5.0` |
 | Rust       | crates.io   | `raster-style@0.5.0`                                   |
 
-先运行 `pnpm test:all` 并在工作区之外验收安装包，提交并推送发布源码，等待 CI 成功。项目标签 `v0.5.0` 与 Go 子模块标签 `packages/go/v0.5.0` 指向同一提交。随后发布 npm 和 crates.io 包，通过各渠道下载精确版本，核对完整性并运行独立消费者，再创建 GitHub Release。
+先运行 `pnpm test:all` 并在工作区之外验收安装包，提交并推送发布源码，等待 `main` 的 CI 成功。项目标签 `v0.5.0` 与 Go 子模块标签 `packages/go/v0.5.0` 指向同一提交。单独发布 Rust crate，创建正式 GitHub Release 触发 npm 发布。通过各渠道下载精确版本，核对完整性并运行独立消费者，再更新发布说明。
 
 Schema 站点随 `main` 的 CI 成功结果构建和部署。发布验收同时记录 CI、Pages、部署提交 SHA，以及首页、索引和各 Schema 与本地产物一致的内容哈希。
 
 参考：[GitHub Pages 自定义工作流](https://docs.github.com/en/pages/getting-started-with-github-pages/using-custom-workflows-with-github-pages)。
+
+## npm 自动发布
+
+首次启用时，在 GitHub 的 `npm` 环境只允许分支 `main` 和标签 `v*.*.*` 部署。在 npm 的 `@mapseek/raster-style` 包设置中添加 [GitHub Actions 可信发布者](https://docs.npmjs.com/trusted-publishers/)，填写所有者 `mapseekai`、仓库 `raster-style`、工作流文件 `publish-npm.yml` 和环境 `npm`，仅授权发布。工作流通过 OIDC 获取短期身份，无需保存 npm 令牌。
+
+发布正式的 `vX.Y.Z` GitHub Release 后，[Publish npm](https://github.com/mapseekai/raster-style/actions/workflows/publish-npm.yml) 会核对标签提交的 `main` CI，测试并打包该提交的 TypeScript SDK。若提供 npm 附件，请在发布草稿前上传唯一的 `.tgz`，工作流会比对文件名和 SHA-256。仅发布任务拥有 OIDC 权限。新版本必须高于当前 `latest`。同版本同内容会跳过上传并重新验收，内容不同则停止。
+
+补发已有 Release 时，在 Actions → Publish npm → Run workflow 选择 `main`，填写完整标签（例如 `v0.5.0`）。默认演练只安装本次构建的包并验证 Q3 往返。确认演练成功后，取消勾选演练再运行。正式发布后，工作流会从 npm 下载精确版本，核对 SHA-256 并在空目录安装和验证 Q3 往返。
 
 ## 响应读取与打包验收
 
